@@ -13,6 +13,7 @@ export function defaultRolePermissions(): StreamPermissions {
         allow_hdr: true,
         allow_transport_webrtc: true,
         allow_transport_websockets: true,
+        allow_transport_webtransport: true,
     }
 }
 
@@ -30,6 +31,7 @@ export class RolePermissionsMenu implements Component {
     private allowHdr: InputComponent
     private allowWebRTC: InputComponent
     private allowWebSockets: InputComponent
+    private allowWebTransport: InputComponent
 
     constructor(permissions: StreamPermissions = defaultRolePermissions()) {
         const i = getTranslations(getCurrentLanguage()).admin
@@ -92,6 +94,12 @@ export class RolePermissionsMenu implements Component {
         })
         this.allowWebSockets.mount(this.rootDiv)
         this.allowWebSockets.addChangeListener(this.onChange.bind(this))
+
+        this.allowWebTransport = new InputComponent("allowTransportWebTransport", "checkbox", i.allowWebTransport, {
+            checked: permissions.allow_transport_webtransport,
+        })
+        this.allowWebTransport.mount(this.rootDiv)
+        this.allowWebTransport.addChangeListener(this.onChange.bind(this))
     }
 
     private onChange() {
@@ -115,6 +123,7 @@ export class RolePermissionsMenu implements Component {
             allow_hdr: this.allowHdr.isChecked(),
             allow_transport_webrtc: this.allowWebRTC.isChecked(),
             allow_transport_websockets: this.allowWebSockets.isChecked(),
+            allow_transport_webtransport: this.allowWebTransport.isChecked(),
         }
     }
 

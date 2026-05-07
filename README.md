@@ -17,6 +17,7 @@ It hosts a Web Server which will forward [Sunshine](https://docs.lizardbyte.dev/
   - [Proxying via Apache 2](#proxying-via-apache-2)
   - [Authentication with a Reverse Proxy](#authentication-using-a-reverse-proxy)
   - [Using Web Socket Transport](#using-websocket-transport)
+  - [Using WebTransport (QUIC / HTTP/3) Transport](#using-webtransport-quic--http3-transport)
 - [Config](#config)
 - [Migrating to v2](#migrating-to-v2)
 - [Contributors](#contributors)
@@ -256,6 +257,22 @@ There are a few important things to be aware of when using WebSockets for stream
     static/libopenh264/decoder.js
     ```
   - The decoder will be detected and used automatically.
+
+### Using WebTransport (QUIC / HTTP/3) Transport
+
+Moonlight Web can also stream over **WebTransport**, which uses **QUIC / HTTP/3** over **UDP**.
+
+- **Secure context**: WebTransport requires a secure context. `http://localhost` is treated as a secure context by browsers, but other hosts typically require **HTTPS**.
+- **UDP port**: QUIC runs over UDP. By default the server listens on:
+  - **TCP `0.0.0.0:8080`** for the web UI + WebSocket control channel
+  - **UDP `0.0.0.0:8080`** for WebTransport (QUIC)
+  Make sure UDP `8080` is allowed through your firewall / reverse proxy / container port mappings.
+- **Self-signed certificate**: the server generates a short-lived self-signed certificate at startup and provides its SHA-256 hash to the browser via the WebSocket `Setup` message. The browser uses `serverCertificateHashes` to validate it.
+
+#### How to confirm it's really QUIC/WebTransport
+
+- **Server logs**: look for `"[WT]: WebTransport server listening on UDP ..."` and `"[WT]: accepted session for token ..."`
+- **Browser netlog**: export a log via `chrome://net-export` and search for `webtransport` / `QUIC`
 
 ## Config
 The config file is under `server/config.json` relative to the executable.

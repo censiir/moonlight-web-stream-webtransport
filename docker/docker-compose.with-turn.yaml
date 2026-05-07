@@ -9,6 +9,7 @@ services:
       - turn
     ports:
       - "8080:8080"
+      - "8080:8080/udp"
       - "40000-40100:40000-40100/udp"
     environment:
       - WEBRTC_NAT_1TO1_HOST=${LAN_ADDRESS}

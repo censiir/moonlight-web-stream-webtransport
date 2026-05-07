@@ -23,6 +23,7 @@ use thiserror::Error;
 use crate::buffer::ByteBuffer;
 
 pub mod web_socket;
+pub mod web_transport;
 pub mod webrtc;
 
 /// Look at TransportChannelId

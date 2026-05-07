@@ -129,6 +129,7 @@ export const ptBR: Translations = {
         allowHdr: "Permitir HDR",
         allowWebrtc: "Permitir WebRTC",
         allowWebSockets: "Permitir WebSockets",
+        allowWebTransport: "Permitir WebTransport",
         roleDeleteBlocked: (users: string[]) => `Para remover este perfil, todos os usuários atribuídos a ele precisam ser excluídos ou reatribuídos a outro perfil.\nUsuários com este perfil:\n${JSON.stringify(users)}`,
     },
     host: {

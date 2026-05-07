@@ -75,6 +75,7 @@ pub struct StorageRolePermissions {
     pub allow_hdr: bool,
     pub allow_transport_webrtc: bool,
     pub allow_transport_websockets: bool,
+    pub allow_transport_webtransport: bool,
 }
 
 impl Default for StorageRolePermissions {
@@ -88,6 +89,7 @@ impl Default for StorageRolePermissions {
             allow_hdr: true,
             allow_transport_webrtc: true,
             allow_transport_websockets: true,
+            allow_transport_webtransport: true,
         }
     }
 }

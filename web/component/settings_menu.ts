@@ -37,7 +37,7 @@ export type Settings = {
 }
 
 export type StreamCodec = "h264" | "auto" | "h265" | "av1"
-export type TransportType = "auto" | "webrtc" | "websocket"
+export type TransportType = "auto" | "webrtc" | "webtransport" | "websocket"
 
 import DEFAULT_SETTINGS from "../default_settings.js"
 import { StreamPermissions } from "../api_bindings.js";
@@ -128,6 +128,9 @@ function makeSettingsValid(permissions: StreamPermissions, settings: Settings) {
     }
 
     if (!permissions.allow_transport_webrtc && settings.dataTransport == "webrtc") {
+        settings.dataTransport = "auto"
+    }
+    if (!permissions.allow_transport_webtransport && settings.dataTransport == "webtransport") {
         settings.dataTransport = "auto"
     }
     if (!permissions.allow_transport_websockets && settings.dataTransport == "websocket") {
@@ -475,6 +478,11 @@ export class StreamSettingsComponent implements Component {
         if (this.permissions.allow_transport_webrtc) {
             allowedDataTransport.push(
                 { value: "webrtc", name: "WebRTC" },
+            )
+        }
+        if (this.permissions.allow_transport_webtransport) {
+            allowedDataTransport.push(
+                { value: "webtransport", name: "WebTransport" },
             )
         }
         if (this.permissions.allow_transport_websockets) {

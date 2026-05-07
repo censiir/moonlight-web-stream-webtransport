@@ -255,6 +255,7 @@ fn permissions_from_json(permissions: V3RolePermissions) -> StorageRolePermissio
         allow_hdr: permissions.allow_hdr,
         allow_transport_webrtc: permissions.allow_transport_webrtc,
         allow_transport_websockets: permissions.allow_transport_websockets,
+        allow_transport_webtransport: permissions.allow_transport_webtransport,
     }
 }
 fn permissions_to_json(permissions: StorageRolePermissions) -> V3RolePermissions {
@@ -267,6 +268,7 @@ fn permissions_to_json(permissions: StorageRolePermissions) -> V3RolePermissions
         allow_hdr: permissions.allow_hdr,
         allow_transport_webrtc: permissions.allow_transport_webrtc,
         allow_transport_websockets: permissions.allow_transport_websockets,
+        allow_transport_webtransport: permissions.allow_transport_webtransport,
     }
 }
 
@@ -396,6 +398,7 @@ impl Storage for JsonStorage {
             allow_hdr,
             allow_transport_webrtc,
             allow_transport_websockets,
+            allow_transport_webtransport,
         }) = modify.permissions
         {
             role.permissions.allow_add_hosts = allow_add_hosts;
@@ -406,6 +409,7 @@ impl Storage for JsonStorage {
             role.permissions.allow_hdr = allow_hdr;
             role.permissions.allow_transport_webrtc = allow_transport_webrtc;
             role.permissions.allow_transport_websockets = allow_transport_websockets;
+            role.permissions.allow_transport_webtransport = allow_transport_webtransport;
         }
 
         drop(role);

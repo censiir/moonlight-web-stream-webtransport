@@ -24,6 +24,7 @@ pub fn apply_permissions_to_settings(
         allow_hdr,
         allow_transport_webrtc: _,
         allow_transport_websockets: _,
+        allow_transport_webtransport: _,
     } = permissions;
 
     if let Some(maximum_bitrate) = maximum_bitrate_kbps

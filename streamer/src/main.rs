@@ -62,7 +62,7 @@ use crate::{
     dynamic_ice_servers::load_dynamic_ice_servers,
     transport::{
         InboundPacket, OutboundPacket, TransportError, TransportEvent, TransportEvents,
-        TransportSender, web_socket,
+        TransportSender, web_socket, web_transport,
         webrtc::{self},
     },
     video::StreamVideoDecoder,
@@ -228,6 +228,8 @@ async fn main() {
     ipc_sender
         .send(StreamerIpcMessage::WebSocket(StreamServerMessage::Setup {
             ice_servers,
+            web_transport_url: None,
+            web_transport_cert_hash: None,
         }))
         .await;
 
@@ -660,6 +662,20 @@ impl StreamConnection {
                             Ok(value) => value,
                             Err(err) => {
                                 error!("Failed to start web socket transport: {err}");
+                                return;
+                            }
+                        };
+                        self.set_transport(Box::new(sender), Box::new(events)).await;
+                    }
+                    TransportType::WebTransport
+                        if self.permissions.allow_transport_webtransport =>
+                    {
+                        info!("Trying WebTransport transport");
+
+                        let (sender, events) = match web_transport::new().await {
+                            Ok(value) => value,
+                            Err(err) => {
+                                error!("Failed to start WebTransport transport: {err}");
                                 return;
                             }
                         };

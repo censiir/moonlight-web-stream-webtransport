@@ -129,6 +129,7 @@ export const zhCN: Translations = {
         allowHdr: "允许 HDR",
         allowWebrtc: "允许 WebRTC",
         allowWebSockets: "允许 WebSocket",
+        allowWebTransport: "允许 WebTransport",
         roleDeleteBlocked: (users: string[]) => `要删除这个角色，需先删除或重新分配仍在使用该角色的用户。\n当前用户：\n${JSON.stringify(users)}`,
     },
     host: {

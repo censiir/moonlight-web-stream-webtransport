@@ -17,7 +17,7 @@ VOLUME ${MOONLIGHT_WEB_PATH}/server
 
 # Expose the port (adjust if you changed it)
 ENV WEBRTC_PORT_RANGE=40000:40100
-EXPOSE 8080 40000-40100/udp
+EXPOSE 8080 8080/udp 40000-40100/udp
 
 # Create an entrypoint
 COPY entrypoint.sh /entrypoint.sh

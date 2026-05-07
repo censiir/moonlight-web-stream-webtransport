@@ -129,6 +129,7 @@ export const koKR: Translations = {
         allowHdr: "HDR 허용",
         allowWebrtc: "WebRTC 허용",
         allowWebSockets: "Web Sockets 허용",
+        allowWebTransport: "WebTransport 허용",
         roleDeleteBlocked: (users: string[]) => `이 역할을 삭제하려면 해당 역할이 할당된 모든 사용자를 삭제하거나 다른 역할로 변경해야 합니다.\n현재 이 역할을 가진 사용자:\n${JSON.stringify(users)}`,
     },
     host: {

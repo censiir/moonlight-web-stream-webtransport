@@ -232,6 +232,10 @@ pub struct V3Role {
     pub permissions: V3RolePermissions,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct V3RolePermissions {
     pub allow_add_hosts: bool,
@@ -242,6 +246,8 @@ pub struct V3RolePermissions {
     pub allow_hdr: bool,
     pub allow_transport_webrtc: bool,
     pub allow_transport_websockets: bool,
+    #[serde(default = "default_true")]
+    pub allow_transport_webtransport: bool,
 }
 
 impl Default for V3RolePermissions {
@@ -255,6 +261,7 @@ impl Default for V3RolePermissions {
             allow_hdr: true,
             allow_transport_webrtc: true,
             allow_transport_websockets: true,
+            allow_transport_webtransport: true,
         }
     }
 }

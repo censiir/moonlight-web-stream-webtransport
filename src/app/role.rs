@@ -74,6 +74,7 @@ impl Role {
             allow_hdr: permissions.allow_hdr,
             allow_transport_webrtc: permissions.allow_transport_webrtc,
             allow_transport_websockets: permissions.allow_transport_websockets,
+            allow_transport_webtransport: permissions.allow_transport_webtransport,
         })
     }
     pub async fn default_settings(&mut self) -> Result<TsAny, AppError> {

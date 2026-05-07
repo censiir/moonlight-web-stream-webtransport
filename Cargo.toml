@@ -50,6 +50,9 @@ hex = { version = "0.4.3" }
 # WebRTC
 webrtc = "0.17.1"
 
+# WebTransport
+wtransport = { version = "0.7.1", features = ["self-signed"] }
+
 # Actix
 actix-web = { version = "4.11.0" }
 actix-files = "0.6.6"
@@ -116,6 +119,8 @@ thiserror.workspace = true
 async-trait.workspace = true
 hex.workspace = true
 sha2 = "0.10.9"
+bytes.workspace = true
+wtransport = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }

@@ -12,6 +12,7 @@ import { gatherPipeInfo } from "./pipeline/index.js"
 import { StreamStats } from "./stats.js"
 import { Transport, TransportShutdown } from "./transport/index.js"
 import { WebSocketTransport } from "./transport/web_socket.js"
+import { createWebTransportTransport, WebTransportTransport } from "./transport/web_transport.js"
 import { WebRTCTransport } from "./transport/webrtc.js"
 import { allVideoCodecs, andVideoCodecs, createSupportedVideoFormatsBits, emptyVideoCodecs, getSelectedVideoCodec, hasAnyCodec, VideoCodecSupport } from "./video.js"
 import { VideoRenderer } from "./video/index.js"
@@ -96,6 +97,8 @@ export class Stream implements Component {
 
     private ws: WebSocket
     private iceServers: Array<RTCIceServer> | null = null
+    private webTransportUrl: string | null = null
+    private webTransportCertHash: number[] | null = null
     private transportOverride: TransportType | null = null
 
     private videoRenderer: VideoRenderer | null = null
@@ -228,13 +231,18 @@ export class Stream implements Component {
 
             this.debugLog(`ConnectionTerminated with code ${code}`, { type: "fatalDescription" })
         }
-        // -- WebRTC Config
+        // -- Setup (ice servers + optional WebTransport info)
         else if ("Setup" in message) {
             const iceServers = message.Setup.ice_servers
-
             this.iceServers = iceServers
 
+            const wtUrl = message.Setup.web_transport_url ?? null
+            const wtHash = message.Setup.web_transport_cert_hash ?? null
+            this.webTransportUrl = wtUrl
+            this.webTransportCertHash = wtHash
+
             this.debugLog(`window.isSecureContext: ${window.isSecureContext}`)
+            this.debugLog(`WebTransport URL: ${wtUrl ?? "not available"}`)
             this.debugLog(`Using WebRTC Ice Servers: ${createPrettyList(
                 iceServers.map(server => server.urls).reduce((list, url) => list.concat(url), [])
             )}`)
@@ -262,12 +270,25 @@ export class Stream implements Component {
             let shutdownReason = await this.tryWebRTCTransport()
 
             if (shutdownReason == "failednoconnect") {
-                this.debugLog("Failed to establish WebRTC connection. Falling back to Web Socket transport.", { type: "ifErrorDescription" })
-                await this.restartWithFreshTransportFallback("websocket")
-                return
+                // Try WebTransport before falling all the way back to WebSocket.
+                if (this.webTransportUrl && this.webTransportCertHash && this.permissions.allow_transport_webtransport) {
+                    this.debugLog("Failed to establish WebRTC connection. Trying WebTransport.", { type: "ifErrorDescription" })
+                    const wtShutdown = await this.tryWebTransportTransport()
+                    if (wtShutdown == "failednoconnect") {
+                        this.debugLog("Failed to establish WebTransport connection. Falling back to WebSocket.", { type: "ifErrorDescription" })
+                        await this.restartWithFreshTransportFallback("websocket")
+                        return
+                    }
+                } else {
+                    this.debugLog("Failed to establish WebRTC connection. Falling back to Web Socket transport.", { type: "ifErrorDescription" })
+                    await this.restartWithFreshTransportFallback("websocket")
+                    return
+                }
             }
         } else if (desiredTransport == "webrtc") {
             await this.tryWebRTCTransport()
+        } else if (desiredTransport == "webtransport") {
+            await this.tryWebTransportTransport()
         } else if (desiredTransport == "websocket") {
             await this.tryWebSocketTransport()
         }
@@ -545,6 +566,56 @@ export class Stream implements Component {
         if (!videoCodecSupport) {
             this.debugLog("Failed to start stream because no video pipeline with support for the specified codec was found!", { type: "fatalDescription" })
             return
+        }
+
+        await this.startStream(videoCodecSupport)
+
+        return new Promise((resolve) => {
+            transport.onclose = (shutdown) => {
+                resolve(shutdown)
+            }
+        })
+    }
+
+    private async tryWebTransportTransport(): Promise<TransportShutdown> {
+        if (!this.permissions.allow_transport_webtransport) {
+            this.debugLog("Not trying WebTransport because permissions disallow it")
+            return "failednoconnect"
+        }
+
+        if (!this.webTransportUrl || !this.webTransportCertHash) {
+            this.debugLog("Not trying WebTransport because server did not provide URL or certificate hash")
+            return "failednoconnect"
+        }
+
+        if (typeof WebTransport === "undefined") {
+            this.debugLog("Not trying WebTransport because the WebTransport API is not available in this browser")
+            return "failednoconnect"
+        }
+
+        this.debugLog("Trying WebTransport transport")
+
+        this.sendWsMessage({ SetTransport: "WebTransport" })
+
+        let transport: WebTransportTransport
+        try {
+            transport = await createWebTransportTransport(
+                this.webTransportUrl,
+                this.webTransportCertHash,
+                this.logger,
+            )
+        } catch (err) {
+            this.debugLog(`Failed to connect WebTransport: ${err}`)
+            return "failednoconnect"
+        }
+
+        this.setTransport(transport)
+
+        const videoCodecSupport = await this.createPipelines()
+        if (!videoCodecSupport) {
+            this.debugLog("Failed to start WebTransport stream: no supported video pipeline", { type: "fatalDescription" })
+            await transport.close()
+            return "failednoconnect"
         }
 
         await this.startStream(videoCodecSupport)

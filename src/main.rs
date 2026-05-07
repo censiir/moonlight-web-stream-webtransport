@@ -1,12 +1,14 @@
 use common::config::Config;
 use openssl::ssl::{SslAcceptor, SslFiletype, SslMethod};
 use std::{
+    collections::HashMap,
     fs::OpenOptions,
     io::{self, ErrorKind, IsTerminal},
     path::PathBuf,
     str::FromStr,
+    sync::Arc,
 };
-use tokio::fs::{self};
+use tokio::{fs, sync::Mutex};
 use tracing::{Level, Span, level_filters::LevelFilter, span, warn};
 use tracing_actix_web::{RootSpanBuilder, TracingLogger};
 use tracing_appender::non_blocking;
@@ -17,6 +19,7 @@ use tracing_subscriber::{
     util::SubscriberInitExt,
 };
 use venator::Venator;
+use wtransport::Identity;
 
 use actix_web::{
     App as ActixApp, HttpServer,
@@ -34,11 +37,13 @@ use crate::{
     cli::{Cli, Command},
     human_json::preprocess_human_json,
     web::{web_config_js_service, web_service},
+    web_transport::{WtSessionStore, WtState, spawn_server},
 };
 
 mod api;
 mod app;
 mod web;
+mod web_transport;
 
 mod cli;
 mod human_json;
@@ -244,9 +249,36 @@ async fn start(config: Config) -> Result<(), anyhow::Error> {
     let app = Data::new(app);
 
     let bind_address = app.config().web_server.bind_address;
+
+    // -- WebTransport setup
+    // Generate a self-signed certificate valid for ≤ 14 days (required by the
+    // WebTransport spec when using serverCertificateHashes).
+    let wt_identity =
+        Identity::self_signed(["localhost", "127.0.0.1", "::1"]).map_err(|e| {
+            anyhow::anyhow!("failed to generate WebTransport self-signed cert: {e:?}")
+        })?;
+
+    let cert_hash: Vec<u8> = wt_identity
+        .certificate_chain()
+        .as_slice()
+        .first()
+        .map(|cert| cert.hash().as_ref().to_vec())
+        .unwrap_or_default();
+
+    let wt_sessions: WtSessionStore = Arc::new(Mutex::new(HashMap::new()));
+    let wt_state = Data::new(WtState {
+        cert_hash,
+        sessions: wt_sessions.clone(),
+    });
+
+    // Spawn the QUIC/WebTransport server on the same UDP port as the HTTP server.
+    // TCP and UDP port namespaces are independent, so there is no conflict.
+    spawn_server(bind_address, wt_identity, wt_sessions);
+
     let server = HttpServer::new({
         let url_path_prefix = config.web_server.url_path_prefix.clone();
         let app = app.clone();
+        let wt_state = wt_state.clone();
 
         move || {
             ActixApp::new()
@@ -254,6 +286,7 @@ async fn start(config: Config) -> Result<(), anyhow::Error> {
                 .service(
                     scope(&url_path_prefix)
                         .app_data(app.clone())
+                        .app_data(wt_state.clone())
                         .wrap(
                             middleware::DefaultHeaders::new()
                                 .add((

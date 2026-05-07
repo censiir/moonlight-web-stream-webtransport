@@ -9,6 +9,7 @@ use actix_web::{
     web::{Data, Json, Payload},
 };
 use actix_ws::{Closed, Message, Session};
+use bytes::Bytes;
 use common::{
     api_bindings::{
         LogMessageType, PostCancelRequest, PostCancelResponse, StreamClientMessage,
@@ -18,19 +19,65 @@ use common::{
     serialize_json,
 };
 use log::{debug, error, info, warn};
-use tokio::{process::Command, spawn, time::sleep};
+use tokio::{process::Command, spawn, sync::mpsc, time::sleep};
 use tracing::{Level, instrument, span};
 
-use crate::app::{
-    App, AppError,
-    host::{AppId, HostId},
-    user::AuthenticatedUser,
+use crate::{
+    app::{
+        App, AppError,
+        host::{AppId, HostId},
+        user::AuthenticatedUser,
+    },
+    web_transport::{WtSessionEntry, WtState},
 };
 
+/// Host header → authority for [`WebTransport`](https://w3.org/TR/webtransport/) URLs.
+///
+/// Browsers often resolve `localhost` to IPv6 `::1` for QUIC while our UDP listener uses the
+/// IPv4 wildcard (`0.0.0.0`). Coercing loopback names to `127.0.0.1` keeps QUIC and the TLS
+/// server certificate SANs aligned.
+fn web_transport_authority(host_header: &str) -> String {
+    let host_header = host_header.trim();
+
+    if host_header.eq_ignore_ascii_case("localhost") {
+        return "127.0.0.1".into();
+    }
+
+    // [::1]:port (IPv6 bracketed host)
+    if let Some(rest) = host_header.strip_prefix('[') {
+        let Some(close) = rest.find(']') else {
+            return host_header.to_string();
+        };
+        let ip = &rest[..close];
+        let after = &rest[close + 1..];
+        let port_suffix = match after.strip_prefix(':') {
+            Some(port) => format!(":{port}"),
+            None => String::new(),
+        };
+        if ip == "::1" {
+            return format!("127.0.0.1{port_suffix}");
+        }
+        return host_header.to_string();
+    }
+
+    // localhost:8080 — pick `:` before a numeric port suffix
+    if let Some((before, after)) = host_header.rsplit_once(':')
+        && !after.is_empty()
+        && after.chars().all(|c| c.is_ascii_digit())
+        && !before.contains(':')
+        && before.eq_ignore_ascii_case("localhost")
+    {
+        return format!("127.0.0.1:{after}");
+    }
+
+    host_header.to_string()
+}
+
 #[get("/host/stream")]
-#[instrument(name = "start_host", skip(web_app, user, payload), fields(user_id = %user.id()))]
+#[instrument(name = "start_host", skip(web_app, wt_state, user, payload), fields(user_id = %user.id()))]
 pub async fn start_host(
     web_app: Data<App>,
+    wt_state: Data<WtState>,
     mut user: AuthenticatedUser,
     request: HttpRequest,
     payload: Payload,
@@ -38,8 +85,45 @@ pub async fn start_host(
     let (response, mut session, mut stream) = actix_ws::handle(&request, payload)?;
 
     let client_unique_id = user.host_unique_id().await?;
-
     let permissions = user.role().await?.permissions().await?;
+
+    // Derive the WebTransport URL from the incoming request's Host header.
+    // The WT QUIC server listens on UDP with the same port number as the HTTP/HTTPS server.
+    let wt_url_base = {
+        let scheme = if request.connection_info().scheme() == "https" {
+            "https"
+        } else {
+            // WebTransport requires HTTPS scheme even over a locally trusted cert.
+            "https"
+        };
+        let authority = web_transport_authority(request.connection_info().host());
+        format!("{scheme}://{authority}")
+    };
+
+    // Generate a random session token using openssl's CSPRNG.
+    let wt_token = {
+        let mut token_bytes = [0u8; 16];
+        openssl::rand::rand_bytes(&mut token_bytes)
+            .expect("failed to generate random token bytes");
+        hex::encode(token_bytes)
+    };
+
+    // Register the WebTransport session entry.
+    let (browser_to_ipc_tx, mut browser_to_ipc_rx) = mpsc::channel::<Bytes>(64);
+    let (ipc_to_wt_tx, ipc_to_wt_rx) = mpsc::channel::<Bytes>(64);
+    {
+        let mut sessions = wt_state.sessions.lock().await;
+        sessions.insert(
+            wt_token.clone(),
+            WtSessionEntry {
+                browser_to_ipc_tx,
+                ipc_to_wt_rx: Some(ipc_to_wt_rx),
+            },
+        );
+    }
+
+    let wt_cert_hash = wt_state.cert_hash.clone();
+    let wt_url = format!("{wt_url_base}/webtransport?token={wt_token}");
 
     let web_app = web_app.clone();
     actix_rt::spawn(async move {
@@ -264,14 +348,28 @@ pub async fn start_host(
         >(span, stdin, stdout, child.stderr.take())
         .await;
 
-        // Redirect ipc message into ws
+        // Redirect ipc message into ws / WebTransport
         spawn({
             let mut ipc_sender = ipc_sender.clone();
+            let wt_url = wt_url.clone();
+            let wt_cert_hash = wt_cert_hash.clone();
             async move {
                 let mut warned_closed = false;
                 while let Some(message) = ipc_receiver.recv().await {
                     match message {
-                        StreamerIpcMessage::WebSocket(message) => {
+                        StreamerIpcMessage::WebSocket(mut message) => {
+                            // Inject WebTransport URL and cert hash into the Setup message.
+                            if let StreamServerMessage::Setup {
+                                ref mut web_transport_url,
+                                ref mut web_transport_cert_hash,
+                                ..
+                            } = message
+                            {
+                                *web_transport_url = Some(wt_url.clone());
+                                *web_transport_cert_hash =
+                                    Some(wt_cert_hash.clone());
+                            }
+
                             if let Err(Closed) = send_ws_message(&mut session, message).await
                                 && !warned_closed
                             {
@@ -293,6 +391,12 @@ pub async fn start_host(
                                 warned_closed = true;
                             }
                         }
+                        StreamerIpcMessage::WebTransportTransport(data) => {
+                            // Forward to the WebTransport bidi stream via the channel.
+                            if ipc_to_wt_tx.send(data).await.is_err() {
+                                debug!("[Ipc]: WebTransport send channel closed");
+                            }
+                        }
                         StreamerIpcMessage::Stop => {
                             debug!("[Ipc]: ipc receiver stopped by streamer");
                             break;
@@ -312,6 +416,18 @@ pub async fn start_host(
                 // kill the streamer
                 if let Err(err) = child.kill().await {
                     warn!("failed to kill streamer child: {err}");
+                }
+            }
+        });
+
+        // Forward browser→streamer WebTransport bytes to the IPC.
+        spawn({
+            let mut ipc_sender = ipc_sender.clone();
+            async move {
+                while let Some(data) = browser_to_ipc_rx.recv().await {
+                    ipc_sender
+                        .send(ServerIpcMessage::WebTransportTransport(data))
+                        .await;
                 }
             }
         });

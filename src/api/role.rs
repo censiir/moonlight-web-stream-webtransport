@@ -37,6 +37,7 @@ fn convert_permissions(permissions: StreamPermissions) -> StorageRolePermissions
         allow_hdr: permissions.allow_hdr,
         allow_transport_webrtc: permissions.allow_transport_webrtc,
         allow_transport_websockets: permissions.allow_transport_websockets,
+        allow_transport_webtransport: permissions.allow_transport_webtransport,
     }
 }
 
@@ -114,6 +115,7 @@ pub async fn patch_role(
                     allow_hdr: permissions.allow_hdr,
                     allow_transport_webrtc: permissions.allow_transport_webrtc,
                     allow_transport_websockets: permissions.allow_transport_websockets,
+                    allow_transport_webtransport: permissions.allow_transport_webtransport,
                 }),
             default_settings: request
                 .default_settings

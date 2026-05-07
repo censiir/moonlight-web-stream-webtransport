@@ -43,6 +43,8 @@ pub enum ServerIpcMessage {
     },
     WebSocket(StreamClientMessage),
     WebSocketTransport(Bytes),
+    /// Binary data received from the browser over a WebTransport bidi stream.
+    WebTransportTransport(Bytes),
     Stop,
 }
 
@@ -50,6 +52,8 @@ pub enum ServerIpcMessage {
 pub enum StreamerIpcMessage {
     WebSocket(StreamServerMessage),
     WebSocketTransport(Bytes),
+    /// Binary data to send to the browser over the WebTransport bidi stream.
+    WebTransportTransport(Bytes),
     Stop,
 }
 

@@ -309,6 +309,10 @@ pub struct StreamSettings {
     pub hdr: bool,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Serialize, Deserialize, Debug, TS)]
 #[ts(export, export_to = EXPORT_PATH)]
 pub struct StreamPermissions {
@@ -321,6 +325,8 @@ pub struct StreamPermissions {
     pub allow_hdr: bool,
     pub allow_transport_webrtc: bool,
     pub allow_transport_websockets: bool,
+    #[serde(default = "default_true")]
+    pub allow_transport_webtransport: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, TS)]
@@ -457,6 +463,7 @@ pub enum StreamSignalingMessage {
 pub enum TransportType {
     WebRTC,
     WebSocket,
+    WebTransport,
 }
 
 #[derive(Serialize, Deserialize, Debug, TS)]
@@ -522,6 +529,13 @@ pub enum LogMessageType {
 pub enum StreamServerMessage {
     Setup {
         ice_servers: Vec<RtcIceServer>,
+        /// Full WebTransport URL including session token, e.g. "https://host:port/webtransport?token=<hex>"
+        /// None when WebTransport is not available on this server.
+        web_transport_url: Option<String>,
+        /// Raw bytes of the SHA-256 hash of the DER-encoded WebTransport TLS certificate.
+        /// Required by the browser for serverCertificateHashes.
+        /// None when WebTransport is not available on this server.
+        web_transport_cert_hash: Option<Vec<u8>>,
     },
     WebRtc(StreamSignalingMessage),
     // Optional Info
